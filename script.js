@@ -53,46 +53,117 @@ return out.sort(function(){return Math.random()-.5})}
 function fill(s,me){var you=me===A?B:A;return s.replace(/\{y\}/g,you).replace(/\{m\}/g,me)}
 var rotY=-45,rotX=-24,draggingTower=false,dragBlock=null,startX=0,startY=0,startRY=0,startRX=0;
 function applyRot(){var wrap=$("towerWrap");if(wrap)wrap.style.transform="rotateX("+rotX+"deg) rotateY("+rotY+"deg)"}
+function layerOf(n){return Math.floor(n/3)}
+function isTaken(n){return !!(S && S.taken.indexOf(n)>-1)}
+function topCompleteLayer(){
+ for(var r=8;r>=0;r--){
+  if(!isTaken(r*3)&&!isTaken(r*3+1)&&!isTaken(r*3+2))return r;
+ }
+ return -1;
+}
+function canPull(n){
+ var r=layerOf(n);
+ return isTaken(n)?false:r!==topCompleteLayer();
+}
+function setLeft(){
+ $("who").textContent=S.turn===0?A:B;
+ $("left").textContent=(27-S.taken.length)+" blocks left";
+ if(S.taken.length>=24)$("left").textContent="No safe blocks left. Start a new game any time.";
+}
 function render(){
  var tw=$("tower");tw.innerHTML="";
+ var lockedLayer=topCompleteLayer();
  for(var r=0;r<9;r++){var row=document.createElement("div");row.className="row"+(r%2?" cross":"");
   for(var c=0;c<3;c++){var n=r*3+c,b=document.createElement("button");
-   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--wood)");b.setAttribute("aria-label","Block "+(n+1));
+   var locked=r===lockedLayer;
+   b.className="blk"+(isTaken(n)?" gone":(locked?" locked":""));
+   b.style.setProperty("--c","var(--wood)");
+   b.setAttribute("aria-label","Block "+(n+1)+(locked?", top layer must stay complete":""));
    b.dataset.n=n;b.dataset.row=r;
    ["back","bottom","left","right","top","front"].forEach(function(f){
     var face=document.createElement("span");face.className="face "+f;b.appendChild(face)});
    b.addEventListener("pointerdown",onBlockDown);
    row.appendChild(b)}
   tw.appendChild(row)}
- $("who").textContent=S.turn===0?A:B;$("left").textContent=(27-S.taken.length)+" blocks left";
- if(S.taken.length>=27)$("left").textContent="Tower empty. Start a new game any time."}
-function pull(n,el){
- if(el.classList.contains("out")||el.classList.contains("gone"))return;
- el.classList.add("pulling");
- var row=+el.dataset.row;
- el.style.setProperty("--pull",(row%2?140:140)+"px");
- setTimeout(function(){el.classList.remove("pulling");el.classList.add("out");},180);
- setTimeout(function(){
-  var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save()},420)}
+ setLeft();
+}
+function deny(el,msg){
+ if(el&&el.animate)el.animate([
+  {transform:"translateZ(0)"},{transform:"translateZ(-3px)"},
+  {transform:"translateZ(3px)"},{transform:"translateZ(0)"}
+ ],{duration:220});
+ $("left").textContent=msg;
+ clearTimeout(deny.t);deny.t=setTimeout(setLeft,1300);
+}
+var trauma=0,shakeBias=0,shakeRAF=null;
+function addTrauma(v,bias){
+ if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ trauma=Math.min(1,trauma+v);shakeBias=bias||0;
+ if(!shakeRAF)shakeRAF=requestAnimationFrame(shakeLoop);
+}
+function shakeLoop(){
+ var wrap=$("towerWrap");
+ if(!wrap){shakeRAF=null;return}
+ trauma=Math.max(0,trauma-0.045);
+ var mag=trauma*trauma;
+ var x=shakeBias*mag*9+(Math.random()*2-1)*mag*6;
+ var y=(Math.random()*2-1)*mag*3;
+ wrap.style.translate=x.toFixed(2)+"px "+y.toFixed(2)+"px";
+ shakeBias*=0.9;
+ if(trauma>0.003)shakeRAF=requestAnimationFrame(shakeLoop);
+ else{wrap.style.translate="";shakeRAF=null}
+}
+function settleUpper(row){
+ var missing=0;
+ for(var k=0;k<row;k++)for(var c=0;c<3;c++)if(isTaken(k*3+c))missing++;
+ document.querySelectorAll("#tower .blk").forEach(function(b){
+  var r=+b.dataset.row;
+  if(r<=row||!b.animate||isTaken(+b.dataset.n))return;
+  var drop=1.4+(r-row)*0.3+missing*0.25;
+  b.animate([
+   {transform:"translateY(0)"},
+   {transform:"translateY("+drop+"px)"},
+   {transform:"translateY(0)"}
+  ],{duration:430,delay:(r-row)*26,easing:"cubic-bezier(.2,.8,.2,1)"});
+ });
+}
+function commitPull(el,n,dir,startVal){
+ if(!dir)dir=1;
+ var row=+el.dataset.row,from=startVal||0,out=dir*210;
+ if(el.animate)el.animate([
+  {transform:"translateZ("+from+"px) translateY("+(-Math.abs(from)*0.04)+"px)",opacity:1},
+  {transform:"translateZ("+out+"px) translateY(95px) rotateY("+(dir*24)+"deg) rotateX("+(dir*10)+"deg)",opacity:0}
+ ],{duration:430,easing:"cubic-bezier(.2,.75,.3,1)"});
+ el.style.transform="translateZ("+out+"px) translateY(95px)";
+ el.classList.add("out");
+ addTrauma(0.42+(8-row)*0.045,dir);
+ settleUpper(row);
+ var me=S.turn===0?A:B;
+ S.taken.push(n);cur={n:n,me:me,swapped:false};
+ setTimeout(function(){show(S.tasks[n],me);save();render()},360);
+}
 function onBlockDown(e){
- if(!S||S.taken.indexOf(+this.dataset.n)>-1||$("sheet").classList.contains("on"))return;
+ if(!S||isTaken(+this.dataset.n)||$("sheet").classList.contains("on"))return;
  if(this.classList.contains('out')||this.classList.contains('gone'))return;
+ var n=+this.dataset.n;
+ if(!canPull(n)){deny(this,"The top layer must stay complete.");return;}
  e.stopPropagation();this.setPointerCapture(e.pointerId);
  this.style.transition='none';
- dragBlock={el:this,n:+this.dataset.n,row:+this.dataset.row,startX:e.clientX,startY:e.clientY,moved:false};
+ dragBlock={el:this,n:n,row:+this.dataset.row,startX:e.clientX,startY:e.clientY,moved:false};
 }
 function onPointerMove(e){
  if(dragBlock){
   var dx=e.clientX-dragBlock.startX, dy=e.clientY-dragBlock.startY;
-  var row=dragBlock.row, cross=row%2===1;
-  // map screen drag to the block's pull axis based on current tower rotation
-  var ang=rotY*Math.PI/180;
-  var local=cross ? (dx*Math.sin(ang) - dy*0.15*Math.cos(ang)) : (dx*Math.cos(ang) + dy*0.15*Math.sin(ang));
   if(Math.abs(dx)>8||Math.abs(dy)>8)dragBlock.moved=true;
+  // Project the pointer onto the block's long axis in the rotated scene.
+  var a=rotY*Math.PI/180, ry=rotX*Math.PI/180, cross=dragBlock.row%2===1;
+  var sx=cross?Math.cos(a):Math.sin(a);
+  var sy=cross?Math.sin(ry)*Math.sin(a):-Math.sin(ry)*Math.cos(a);
+  var denom=sx*sx+sy*sy;
+  var local=denom?(dx*sx+dy*sy)/denom:dx;
   var clamped=Math.max(-170,Math.min(170,local));
   dragBlock.el.classList.toggle("pulling",Math.abs(clamped)>6);
-  if(cross){dragBlock.el.style.transform="translateZ("+clamped+"px) translateY("+(-Math.abs(clamped)*0.04)+"px) rotateX("+(clamped*0.035)+"deg)";}
-  else{dragBlock.el.style.transform="translateX("+clamped+"px) translateY("+(-Math.abs(clamped)*0.04)+"px) rotateZ("+(-clamped*0.035)+"deg)";}
+  dragBlock.el.style.transform="translateZ("+clamped+"px) translateY("+(-Math.abs(clamped)*0.04)+"px) rotateY("+(clamped*0.035)+"deg)";
   dragBlock.last=clamped;
   return;
  }
@@ -105,26 +176,15 @@ function onPointerMove(e){
 }
 function onPointerUp(e){
  if(dragBlock){
-  var el=dragBlock.el, n=dragBlock.n, moved=dragBlock.moved, last=dragBlock.last||0;
-  var cross=dragBlock.row%2===1;
+  var el=dragBlock.el,n=dragBlock.n,moved=dragBlock.moved,last=dragBlock.last||0;
   el.style.transition='';
   if(moved&&Math.abs(last)>55){
-   var dir=last>0?1:-1;
-   var out=dir*180;
-   el.classList.add("out");
-   if(cross)el.style.transform="translateZ("+out+"px) translateY(-34px) rotateX("+(dir*12)+"deg)";
-   else el.style.transform="translateX("+out+"px) translateY(-34px) rotateZ("+(-dir*12)+"deg)";
-   setTimeout(function(){
-    var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save();render()},320);
+   commitPull(el,n,last>0?1:-1,last);
   }else{
    el.style.transform="";el.classList.remove("pulling");
    if(!moved){
-    // tap: simple animated pull
     el.classList.add("pulling");
-    el.style.setProperty("--pull","140px");
-    setTimeout(function(){el.classList.remove("pulling");el.classList.add("out");},180);
-    setTimeout(function(){
-     var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save();render()},420);
+    commitPull(el,n,1,0);
    }
   }
   dragBlock=null;return;
