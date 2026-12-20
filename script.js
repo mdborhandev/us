@@ -51,7 +51,7 @@ mix.forEach(function(p){var pool=T[p[0]].map(function(x,i){return {l:p[0],i:i}})
 for(var k=0;k<p[1];k++)out.push(pool[k%pool.length])});
 return out.sort(function(){return Math.random()-.5})}
 function fill(s,me){var you=me===A?B:A;return s.replace(/\{y\}/g,you).replace(/\{m\}/g,me)}
-var rotY=-28,rotX=-18,draggingTower=false,dragBlock=null,startX=0,startY=0,startRY=0,startRX=0;
+var rotY=-32,rotX=-22,draggingTower=false,dragBlock=null,startX=0,startY=0,startRY=0,startRX=0;
 function applyRot(){var wrap=$("towerWrap");if(wrap)wrap.style.transform="rotateX("+rotX+"deg) rotateY("+rotY+"deg)"}
 function render(){
  var tw=$("tower");tw.innerHTML="";
@@ -59,7 +59,8 @@ function render(){
   for(var c=0;c<3;c++){var n=r*3+c,b=document.createElement("button");
    b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--c"+n%9+")");b.setAttribute("aria-label","Block "+(n+1));
    b.dataset.n=n;b.dataset.row=r;
-   var g=document.createElement("span");g.className="grain";b.appendChild(g);
+   ["back","bottom","left","right","top","front"].forEach(function(f){
+    var face=document.createElement("span");face.className="face "+f;b.appendChild(face)});
    b.addEventListener("pointerdown",onBlockDown);
    row.appendChild(b)}
   tw.appendChild(row)}
