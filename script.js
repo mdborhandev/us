@@ -57,7 +57,7 @@ function render(){
  var tw=$("tower");tw.innerHTML="";
  for(var r=0;r<9;r++){var row=document.createElement("div");row.className="row"+(r%2?" cross":"");
   for(var c=0;c<3;c++){var n=r*3+c,b=document.createElement("button");
-   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--c"+n%6+")");b.setAttribute("aria-label","Block "+(n+1));
+   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--wood)");b.setAttribute("aria-label","Block "+(n+1));
    b.dataset.n=n;b.dataset.row=r;
    ["back","bottom","left","right","top","front"].forEach(function(f){
     var face=document.createElement("span");face.className="face "+f;b.appendChild(face)});
