@@ -24,8 +24,13 @@
 </section>
 
 <section id="game" hidden>
-<div class="turn"><div>Turn: <b id="who"></b></div><button id="reset">New game</button></div>
-<div class="tower" id="tower" aria-label="Block tower"></div>
+<div class="turn"><div>Turn: <b id="who"></b></div><div class="turn-actions"><button id="rotateL" class="icon-btn" aria-label="Rotate tower left">&#8634;</button><button id="rotateR" class="icon-btn" aria-label="Rotate tower right">&#8635;</button><button id="reset">New game</button></div></div>
+<div class="scene" id="scene">
+  <div class="scene-hint" id="sceneHint">Drag the tower to rotate. Drag a block out to pull it.</div>
+  <div class="tower-wrap" id="towerWrap">
+    <div class="tower" id="tower" aria-label="Block tower"></div>
+  </div>
+</div>
 <p class="note" id="left"></p>
 <p class="note">Either of you can say “pause” at any time. Anything can be skipped, no questions asked.</p>
 </section>

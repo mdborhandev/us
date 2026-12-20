@@ -51,18 +51,90 @@ mix.forEach(function(p){var pool=T[p[0]].map(function(x,i){return {l:p[0],i:i}})
 for(var k=0;k<p[1];k++)out.push(pool[k%pool.length])});
 return out.sort(function(){return Math.random()-.5})}
 function fill(s,me){var you=me===A?B:A;return s.replace(/\{y\}/g,you).replace(/\{m\}/g,me)}
+var rotY=-28,rotX=-18,draggingTower=false,dragBlock=null,startX=0,startY=0,startRY=0,startRX=0;
+function applyRot(){var wrap=$("towerWrap");if(wrap)wrap.style.transform="rotateX("+rotX+"deg) rotateY("+rotY+"deg)"}
 function render(){
  var tw=$("tower");tw.innerHTML="";
- for(var r=0;r<9;r++){var row=document.createElement("div");row.className="row";
+ for(var r=0;r<9;r++){var row=document.createElement("div");row.className="row"+(r%2?" cross":"");
   for(var c=0;c<3;c++){var n=r*3+c,b=document.createElement("button");
-   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--c"+Math.min(4,Math.floor(r/2))+")");b.setAttribute("aria-label","Block "+(n+1));
-   b.dataset.n=n;b.onclick=function(){pull(+this.dataset.n,this)};row.appendChild(b)}
+   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--c"+n%9+")");b.setAttribute("aria-label","Block "+(n+1));
+   b.dataset.n=n;b.dataset.row=r;
+   var g=document.createElement("span");g.className="grain";b.appendChild(g);
+   b.addEventListener("pointerdown",onBlockDown);
+   row.appendChild(b)}
   tw.appendChild(row)}
  $("who").textContent=S.turn===0?A:B;$("left").textContent=(27-S.taken.length)+" blocks left";
  if(S.taken.length>=27)$("left").textContent="Tower empty. Start a new game any time."}
 function pull(n,el){
- el.classList.add("out");setTimeout(function(){
-  var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save()},250)}
+ if(el.classList.contains("out")||el.classList.contains("gone"))return;
+ el.classList.add("pulling");
+ var row=+el.dataset.row;
+ el.style.setProperty("--pull",(row%2?140:140)+"px");
+ setTimeout(function(){el.classList.remove("pulling");el.classList.add("out");},180);
+ setTimeout(function(){
+  var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save()},420)}
+function onBlockDown(e){
+ if(!S||S.taken.indexOf(+this.dataset.n)>-1||$("sheet").classList.contains("on"))return;
+ if(this.classList.contains('out')||this.classList.contains('gone'))return;
+ e.stopPropagation();this.setPointerCapture(e.pointerId);
+ this.style.transition='none';
+ dragBlock={el:this,n:+this.dataset.n,row:+this.dataset.row,startX:e.clientX,startY:e.clientY,moved:false};
+}
+function onPointerMove(e){
+ if(dragBlock){
+  var dx=e.clientX-dragBlock.startX, dy=e.clientY-dragBlock.startY;
+  var row=dragBlock.row, cross=row%2===1;
+  // map screen drag to the block's pull axis based on current tower rotation
+  var ang=rotY*Math.PI/180;
+  var local=cross ? (dx*Math.sin(ang) - dy*0.15*Math.cos(ang)) : (dx*Math.cos(ang) + dy*0.15*Math.sin(ang));
+  if(Math.abs(dx)>8||Math.abs(dy)>8)dragBlock.moved=true;
+  var clamped=Math.max(-170,Math.min(170,local));
+  dragBlock.el.classList.toggle("pulling",Math.abs(clamped)>6);
+  if(cross){dragBlock.el.style.transform="translateZ("+clamped+"px) translateY("+(-Math.abs(clamped)*0.04)+"px) rotateX("+(clamped*0.035)+"deg)";}
+  else{dragBlock.el.style.transform="translateX("+clamped+"px) translateY("+(-Math.abs(clamped)*0.04)+"px) rotateZ("+(-clamped*0.035)+"deg)";}
+  dragBlock.last=clamped;
+  return;
+ }
+ if(draggingTower){
+  var dx2=e.clientX-startX, dy2=e.clientY-startY;
+  rotY=startRY+dx2*0.45;
+  rotX=Math.max(-55,Math.min(-5,startRX-dy2*0.25));
+  applyRot();
+ }
+}
+function onPointerUp(e){
+ if(dragBlock){
+  var el=dragBlock.el, n=dragBlock.n, moved=dragBlock.moved, last=dragBlock.last||0;
+  var cross=dragBlock.row%2===1;
+  el.style.transition='';
+  if(moved&&Math.abs(last)>55){
+   var dir=last>0?1:-1;
+   var out=dir*180;
+   el.classList.add("out");
+   if(cross)el.style.transform="translateZ("+out+"px) translateY(-34px) rotateX("+(dir*12)+"deg)";
+   else el.style.transform="translateX("+out+"px) translateY(-34px) rotateZ("+(-dir*12)+"deg)";
+   setTimeout(function(){
+    var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save();render()},320);
+  }else{
+   el.style.transform="";el.classList.remove("pulling");
+   if(!moved){
+    // tap: simple animated pull
+    el.classList.add("pulling");
+    el.style.setProperty("--pull","140px");
+    setTimeout(function(){el.classList.remove("pulling");el.classList.add("out");},180);
+    setTimeout(function(){
+     var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save();render()},420);
+   }
+  }
+  dragBlock=null;return;
+ }
+ draggingTower=false;
+}
+function onSceneDown(e){
+ if(e.target.closest('.blk')||e.target.closest('button'))return;
+ draggingTower=true;startX=e.clientX;startY=e.clientY;startRY=rotY;startRX=rotX;
+ if($("scene").setPointerCapture) $("scene").setPointerCapture(e.pointerId);
+}
 function show(t,me){
  var d=T[t.l][t.i];$("sw").textContent=me+", your block:";$("task").textContent=fill(d[0],me);
  $("lv").textContent=LV[t.l];clearInterval(tInt);$("tm").hidden=true;
@@ -82,5 +154,12 @@ document.querySelectorAll("#heat button").forEach(function(b){b.onclick=function
  heat=+b.dataset.h;document.querySelectorAll("#heat button").forEach(function(x){x.setAttribute("aria-pressed",x===b)})}});
 $("start").onclick=function(){S={tasks:pick(heat),taken:[],turn:0};save();begin()};
 $("reset").onclick=function(){$("game").hidden=true;$("setup").hidden=false};
-function begin(){$("setup").hidden=true;$("game").hidden=false;render()}
+function begin(){$("setup").hidden=true;$("game").hidden=false;applyRot();render()}
+$("rotateL").onclick=function(){rotY-=90;applyRot()};
+$("rotateR").onclick=function(){rotY+=90;applyRot()};
+var scene=$("scene");
+scene.addEventListener("pointerdown",onSceneDown);
+window.addEventListener("pointermove",onPointerMove);
+window.addEventListener("pointerup",onPointerUp);
+window.addEventListener("pointercancel",onPointerUp);
 var old=load();if(old&&old.tasks&&old.tasks.length===27&&old.taken.length<27){S=old;begin()}
