@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fahim & Fahamida: Tower of Us</title>
+<meta name="claude:search" content="A private two-player couples game styled like a wooden block tower. Fahim and Fahamida take turns pulling a block, and each block reveals a romantic, playful or sensual task. Choose a heat level, skip once per turn, or pause anytime.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#fbf6f1;--ink:#2b1f2e;--mute:#7a6a7c;--card:#fff;--line:#e8dcd4;--accent:#8a3fa8;
+--c0:#7b3fa0;--c1:#3f8fe0;--c2:#3f8a3f;--c3:#e0b52e;--c4:#d9663a;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1420;--ink:#f6ecf4;--mute:#b3a1b6;--card:#2a2030;--line:#42344a;--accent:#d49bef}}
+:root[data-theme="dark"]{--bg:#1b1420;--ink:#f6ecf4;--mute:#b3a1b6;--card:#2a2030;--line:#42344a;--accent:#d49bef}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif;min-height:100vh}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+main{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:1.7rem;margin:0 0 4px;text-align:center;letter-spacing:.01em}
+.sub{text-align:center;color:var(--mute);margin:0 0 16px;font-size:.95rem}
+.setup,.turn{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.heat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 12px;min-height:44px}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.heat button[aria-pressed=true]{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.go{width:100%;background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:bold}
+.turn{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.turn b{font-size:1.2rem;color:var(--accent)}
+.tower{display:flex;flex-direction:column-reverse;gap:5px;width:min(300px,88%);margin:0 auto 18px;perspective:600px}
+.row{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;height:clamp(34px,9vw,44px)}
+.blk{border:0;border-radius:5px;padding:0;min-height:0;background:var(--c);box-shadow:inset 0 -4px 0 rgba(0,0,0,.18),inset 0 3px 0 rgba(255,255,255,.22),0 2px 3px rgba(0,0,0,.18);transition:transform .35s,opacity .35s}
+.blk:hover:not(:disabled){transform:translateX(7px)}
+.blk.out{opacity:0;transform:translateY(-30px) rotateX(50deg);pointer-events:none}
+.blk.gone{visibility:hidden}
+.sheet{position:fixed;inset:0;background:rgba(20,10,25,.6);display:none;align-items:flex-end;justify-content:center;z-index:20}
+.sheet.on{display:flex}
+.panel{background:var(--card);width:min(520px,100%);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0px));animation:up .25s}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.who{color:var(--accent);margin:0}.task{font-size:1.3rem;margin:8px 0 14px}
+.lvl{font-size:.85rem;color:var(--mute)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts .full{grid-column:1/-1}
+.timer{font-size:1.6rem;text-align:center;margin:0 0 10px}
+.note{color:var(--mute);font-size:.85rem;text-align:center;margin-top:10px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Fahim & Fahamida</h1>
+<p class="sub">Pull a block. Do what it says. Stop whenever either of you wants to.</p>
+
+<section class="setup" id="setup">
+<div>Choose the mood for tonight</div>
+<div class="heat" id="heat">
+<button data-h="1" aria-pressed="true">Sweet</button>
+<button data-h="2" aria-pressed="false">Warm</button>
+<button data-h="3" aria-pressed="false">Hot</button>
+</div>
+<button class="go" id="start">Build the tower</button>
+</section>
+
+<section id="game" hidden>
+<div class="turn"><div>Turn: <b id="who"></b></div><button id="reset">New game</button></div>
+<div class="tower" id="tower" aria-label="Block tower"></div>
+<p class="note" id="left"></p>
+<p class="note">Either of you can say “pause” at any time. Anything can be skipped, no questions asked.</p>
+</section>
+</main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="task">
+<div class="panel">
+<p class="who" id="sw"></p>
+<p class="task" id="task"></p>
+<p class="lvl" id="lv"></p>
+<p class="timer" id="tm" hidden></p>
+<div class="acts">
+<button id="tbtn" hidden class="full">Start timer</button>
+<button id="done" class="go">Done</button>
+<button id="skip">Swap task (once)</button>
+<button id="pause" class="full">Pause, not tonight</button>
+</div>
+</div>
+</div>
+
+<script>
+var A="Fahim",B="Fahamida";
+// {m}=player doing the task, {y}=partner. t = optional timer in seconds
+var T={
+1:[
+["Tell {y} three things you loved about today.",0],
+["Give {y} a slow shoulder massage.",120],
+["Hold {y}'s hands and look into their eyes without speaking.",60],
+["Whisper the moment you first fell for {y}.",0],
+["Kiss {y} gently on the forehead, then the cheek, then the hand.",0],
+["Slow dance together, no music needed.",90],
+["Brush or run your fingers through {y}'s hair.",90],
+["Share a memory of your first date.",0],
+["Hug {y} for a full minute and breathe together.",60],
+["Write “I love you” on {y}'s palm with your finger.",0],
+["Feed {y} something sweet.",0],
+["Tell {y} what you want to do together this year.",0]],
+2:[
+["Kiss {y} slowly for one full minute.",60],
+["Trace your fingers along {y}'s arm, neck and face.",90],
+["Whisper something you find irresistible about {y}.",0],
+["Give {y} a back massage, with oil if you have it.",180],
+["Sit close, cheek to cheek, and tell {y} what you're thinking of tonight.",0],
+["Kiss {y}'s neck and ears for 30 seconds.",30],
+["Let {y} choose one place to be kissed, and kiss it.",0],
+["Tell {y} your favourite memory of the two of you being close.",0],
+["Lie together and let {y} lead a slow cuddle.",120],
+["Say three things {y} does that drive you crazy, in a good way.",0],
+["Take turns undoing one button or one piece of jewelry.",0],
+["Give {y} a foot massage while you talk about anything.",180]],
+3:[
+["Tell {y} one thing you'd love to try together, and ask what they think.",0],
+["Kiss {y} wherever they point, for as long as they like.",60],
+["{y} closes their eyes. You touch them anywhere they've said yes to.",120],
+["Whisper to {y} exactly what you want tonight.",0],
+["Take your time undressing {y}, as slowly as they enjoy.",0],
+["Give {y} a full-body massage and finish where they ask.",300],
+["Let {y} be in charge of the next five minutes.",300],
+["Ask {y}: “What do you want me to do next?” and do it.",0],
+["Kiss slowly from lips downward, and let {y} tell you when to stop or keep going.",120],
+["Pick the mood: lights low, music on, and stay close for ten minutes.",600],
+["Tell {y} your favourite thing about being intimate with them.",0],
+["Take {y} to the bedroom. The tower can wait.",0]]};
+
+var LV={1:"Sweet",2:"Warm",3:"Hot"};
+var heat=1,S=null,cur=null,tInt=null;
+function $(i){return document.getElementById(i)}
+function save(){try{localStorage.setItem("tou",JSON.stringify(S))}catch(e){}}
+function load(){try{var s=localStorage.getItem("tou");return s?JSON.parse(s):null}catch(e){return null}}
+function pick(h){var mix={1:[[1,18],[2,9]],2:[[1,6],[2,12],[3,9]],3:[[2,9],[3,18]]}[h],out=[];
+mix.forEach(function(p){var pool=T[p[0]].map(function(x,i){return {l:p[0],i:i}}).sort(function(){return Math.random()-.5});
+for(var k=0;k<p[1];k++)out.push(pool[k%pool.length])});
+return out.sort(function(){return Math.random()-.5})}
+function fill(s,me){var you=me===A?B:A;return s.replace(/\{y\}/g,you).replace(/\{m\}/g,me)}
+function render(){
+ var tw=$("tower");tw.innerHTML="";
+ for(var r=0;r<9;r++){var row=document.createElement("div");row.className="row";
+  for(var c=0;c<3;c++){var n=r*3+c,b=document.createElement("button");
+   b.className="blk"+(S.taken.indexOf(n)>-1?" gone":"");b.style.setProperty("--c","var(--c"+Math.min(4,Math.floor(r/2))+")");b.setAttribute("aria-label","Block "+(n+1));
+   b.dataset.n=n;b.onclick=function(){pull(+this.dataset.n,this)};row.appendChild(b)}
+  tw.appendChild(row)}
+ $("who").textContent=S.turn===0?A:B;$("left").textContent=(27-S.taken.length)+" blocks left";
+ if(S.taken.length>=27)$("left").textContent="Tower empty. Start a new game any time."}
+function pull(n,el){
+ el.classList.add("out");setTimeout(function(){
+  var me=S.turn===0?A:B;S.taken.push(n);cur={n:n,me:me,swapped:false};show(S.tasks[n],me);save()},250)}
+function show(t,me){
+ var d=T[t.l][t.i];$("sw").textContent=me+", your block:";$("task").textContent=fill(d[0],me);
+ $("lv").textContent=LV[t.l];clearInterval(tInt);$("tm").hidden=true;
+ $("tbtn").hidden=!d[1];$("tbtn").dataset.s=d[1];$("tbtn").textContent="Start timer ("+fmt(d[1])+")";
+ $("skip").disabled=cur.swapped;$("sheet").classList.add("on");$("done").focus()}
+function fmt(s){return Math.floor(s/60)+":"+("0"+s%60).slice(-2)}
+function next(){clearInterval(tInt);$("sheet").classList.remove("on");S.turn=1-S.turn;save();render()}
+$("done").onclick=next;
+$("pause").onclick=next;
+$("skip").onclick=function(){
+ cur.swapped=true;var l=S.tasks[cur.n].l,i;do{i=Math.floor(Math.random()*12)}while(i===S.tasks[cur.n].i);
+ S.tasks[cur.n]={l:l,i:i};show(S.tasks[cur.n],cur.me);save()};
+$("tbtn").onclick=function(){
+ var s=+this.dataset.s;clearInterval(tInt);$("tm").hidden=false;$("tm").textContent=fmt(s);
+ tInt=setInterval(function(){s--;$("tm").textContent=s>0?fmt(s):"Time";if(s<=0){clearInterval(tInt);try{navigator.vibrate&&navigator.vibrate(300)}catch(e){}}},1000)};
+document.querySelectorAll("#heat button").forEach(function(b){b.onclick=function(){
+ heat=+b.dataset.h;document.querySelectorAll("#heat button").forEach(function(x){x.setAttribute("aria-pressed",x===b)})}});
+$("start").onclick=function(){S={tasks:pick(heat),taken:[],turn:0};save();begin()};
+$("reset").onclick=function(){$("game").hidden=true;$("setup").hidden=false};
+function begin(){$("setup").hidden=true;$("game").hidden=false;render()}
+var old=load();if(old&&old.tasks&&old.tasks.length===27&&old.taken.length<27){S=old;begin()}
+</script>
+</body>
+</html>
